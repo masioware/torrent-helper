@@ -1,0 +1,12 @@
+services:
+  torrent-helper:
+    build: .
+    ports:
+      - "3000:3000"
+      - "6881:6881/tcp"
+      - "6881:6881/udp"
+      - "6882:6882/udp"
+    volumes:
+      - ./data:/data
+      - ./downloads:/downloads
+    restart: unless-stopped

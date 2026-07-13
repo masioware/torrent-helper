@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>torrent-helper :: root shell</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              mono: [
+                '"JetBrains Mono"',
+                "ui-monospace",
+                "SFMono-Regular",
+                "Menlo",
+                "monospace",
+              ],
+            },
+            colors: {
+              term: {
+                bg: "#030805",
+                panel: "#060f09",
+                border: "#124024",
+                green: "#39ff6a",
+                dim: "#12a34f",
+                amber: "#ffb020",
+                red: "#ff4444",
+                cyan: "#35e6d4",
+              },
+            },
+            keyframes: {
+              blink: {
+                "0%, 49%": { opacity: 1 },
+                "50%, 100%": { opacity: 0 },
+              },
+            },
+            animation: {
+              blink: "blink 1.1s step-end infinite",
+            },
+          },
+        },
+      };
+    </script>
+
+    <style>
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 50;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(57, 255, 106, 0.025) 3px
+        );
+      }
+      ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #030805;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #124024;
+      }
+      ::selection {
+        background: #39ff6a;
+        color: #030805;
+      }
+    </style>
+  </head>
+  <body class="bg-term-bg text-term-green font-mono text-sm min-h-screen">
+    <div class="max-w-6xl mx-auto p-4 md:p-6">
+      <!-- Header / terminal chrome -->
+      <div class="border border-term-border">
+        <div
+          class="flex items-center gap-2 px-3 py-2 border-b border-term-border bg-term-panel"
+        >
+          <span class="w-3 h-3 rounded-full bg-term-red/70"></span>
+          <span class="w-3 h-3 rounded-full bg-term-amber/70"></span>
+          <span class="w-3 h-3 rounded-full bg-term-green/70"></span>
+          <span class="ml-3 text-term-dim text-xs"
+            >root@torrent-helper:~#</span
+          >
+          <span class="ml-auto flex items-center gap-2 text-xs text-term-dim">
+            <span
+              class="w-2 h-2 rounded-full bg-term-green animate-pulse"
+            ></span>
+            daemon online
+          </span>
+        </div>
+        <div class="p-4">
+          <div class="text-term-green">
+            ./daemon --status<span class="animate-blink">_</span>
+          </div>
+          <p class="text-term-dim text-xs mt-2 leading-relaxed">
+            &gt;&gt; multi-swarm client :: trackers
+            <span class="text-term-cyan">udp</span> /
+            <span class="text-term-cyan">http</span> /
+            <span class="text-term-cyan">https</span> /
+            <span class="text-term-cyan">wss</span> + dht ::
+            <span class="text-term-amber">N</span> torrents em paralelo ::
+            estado persiste entre reinícios do daemon.
+          </p>
+        </div>
+      </div>
+
+      <!-- Add torrent -->
+      <div class="border border-term-border border-t-0 p-4">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div
+            class="flex-1 flex items-center gap-2 bg-black/60 border border-term-border px-3 py-2"
+          >
+            <span class="text-term-dim">$</span>
+            <input
+              id="magnet"
+              type="text"
+              placeholder='add-magnet "magnet:?xt=urn:btih:...&tr=..."'
+              class="flex-1 bg-transparent outline-none text-term-green placeholder-term-dim/50"
+            />
+          </div>
+          <button
+            id="btnAddMagnet"
+            class="px-4 py-2 border border-term-green/60 text-term-green hover:bg-term-green hover:text-black transition-colors whitespace-nowrap"
+          >
+            [ EXEC ]
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 mt-3">
+          <input
+            id="torrentFile"
+            type="file"
+            accept=".torrent,application/x-bittorrent"
+            class="flex-1 text-term-dim text-xs file:mr-3 file:px-3 file:py-1.5 file:border file:border-term-border file:bg-term-panel file:text-term-green file:cursor-pointer hover:file:bg-term-green hover:file:text-black file:transition-colors"
+          />
+          <button
+            id="btnAddFile"
+            class="px-4 py-2 border border-term-green/60 text-term-green hover:bg-term-green hover:text-black transition-colors whitespace-nowrap"
+          >
+            [ UPLOAD .TORRENT ]
+          </button>
+        </div>
+      </div>
+
+      <!-- Torrent list -->
+      <div class="border border-term-border border-t-0 p-4">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <h2 class="text-term-dim uppercase tracking-wider text-xs">
+            # torrents
+          </h2>
+          <div class="flex gap-4 text-xs" id="globalStats">
+            <div><span class="text-term-dim">total:</span> 0</div>
+            <div><span class="text-term-dim">↓</span> —</div>
+            <div><span class="text-term-dim">↑</span> —</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="text-term-dim uppercase border-b border-term-border">
+                <th class="text-left font-normal py-2 pr-3">nome</th>
+                <th class="text-left font-normal py-2 pr-3">tamanho</th>
+                <th class="text-left font-normal py-2 pr-3">progresso</th>
+                <th class="text-left font-normal py-2 pr-3">status</th>
+                <th class="text-left font-normal py-2 pr-3">peers</th>
+                <th class="text-left font-normal py-2 pr-3">↓</th>
+                <th class="text-left font-normal py-2 pr-3">↑</th>
+                <th class="text-left font-normal py-2 pr-3">ações</th>
+              </tr>
+            </thead>
+            <tbody id="torrentRows">
+              <tr>
+                <td class="text-term-dim py-3" colspan="8">
+                  nenhum torrent adicionado.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Details -->
+      <div
+        id="detailsCard"
+        class="border border-term-border border-t-0 p-4"
+        style="display: none"
+      >
+        <h2 class="text-term-dim uppercase tracking-wider text-xs mb-3">
+          # cat torrent.info
+        </h2>
+
+        <div class="grid grid-cols-[140px_1fr] gap-x-4 gap-y-1.5 text-xs">
+          <div class="text-term-dim">name:</div>
+          <div id="dName">—</div>
+          <div class="text-term-dim">infohash:</div>
+          <div id="dInfoHash" class="break-all">—</div>
+          <div class="text-term-dim">state:</div>
+          <div id="dState">—</div>
+          <div class="text-term-dim">progress:</div>
+          <div id="dProgress" class="font-mono">—</div>
+          <div class="text-term-dim">downloaded:</div>
+          <div id="dDownloaded">—</div>
+          <div class="text-term-dim">uploaded:</div>
+          <div id="dUploaded">—</div>
+          <div class="text-term-dim">ratio:</div>
+          <div id="dRatio">—</div>
+          <div class="text-term-dim">eta:</div>
+          <div id="dEta">—</div>
+        </div>
+
+        <label
+          class="flex items-center gap-2 mt-4 text-xs text-term-dim cursor-pointer w-fit"
+        >
+          <input
+            id="dSequential"
+            type="checkbox"
+            class="accent-term-green"
+          />
+          <span
+            >download sequencial (baixa os chunks em ordem — necessário para
+            streaming/preview de vídeo)</span
+          >
+        </label>
+
+        <div id="dVideoWrap" style="display: none">
+          <h3
+            class="text-term-dim uppercase tracking-wider text-xs mt-5 mb-2"
+          >
+            # play
+          </h3>
+          <div id="dVideo" class="flex flex-col gap-3"></div>
+        </div>
+
+        <h3 class="text-term-dim uppercase tracking-wider text-xs mt-5 mb-2">
+          # ls -la files/ <span class="normal-case text-term-dim/70">(clique para incluir/excluir da fila de download)</span>
+        </h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="text-term-dim uppercase border-b border-term-border">
+                <th class="w-8 text-left font-normal py-1.5"></th>
+                <th class="text-left font-normal py-1.5 pr-3">arquivo</th>
+                <th class="text-left font-normal py-1.5 pr-3">tamanho</th>
+                <th class="text-left font-normal py-1.5 pr-3">progresso</th>
+                <th class="text-left font-normal py-1.5"></th>
+              </tr>
+            </thead>
+            <tbody id="dFiles">
+              <tr>
+                <td class="text-term-dim py-2" colspan="5">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="text-term-dim uppercase tracking-wider text-xs mt-5 mb-2">
+          # tail -f torrent.log
+        </h3>
+        <pre
+          id="dLog"
+          class="bg-black/70 border border-term-border p-3 text-xs text-term-green overflow-auto max-h-64 whitespace-pre-wrap"
+        ></pre>
+      </div>
+
+      <div class="text-term-dim/70 text-[11px] mt-3">
+        # polling list @1000ms · detail @700ms · ctrl+c to disconnect (close
+        the tab)
+      </div>
+    </div>
+
+    <script>
+      // --- Utils ---
+      function fmtBytes(bytes) {
+        if (bytes == null || Number.isNaN(bytes)) return "—";
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let i = 0,
+          n = bytes;
+        while (n >= 1024 && i < units.length - 1) {
+          n /= 1024;
+          i++;
+        }
+        return `${n.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+      }
+
+      function fmtSpeed(bytesPerSec) {
+        if (!bytesPerSec) return "—";
+        return `${fmtBytes(bytesPerSec)}/s`;
+      }
+
+      function fmtTime(ms) {
+        if (ms == null || !Number.isFinite(ms) || ms < 0) return "—";
+        const s = Math.floor(ms / 1000);
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return `${h}h ${m}m ${r}s`;
+        if (m > 0) return `${m}m ${r}s`;
+        return `${r}s`;
+      }
+
+      function fmtRatio(r) {
+        if (!Number.isFinite(r)) return r > 0 ? "inf" : "0.00";
+        return r.toFixed(2);
+      }
+
+      function fmtPct(p) {
+        return ((p || 0) * 100).toFixed(1) + "%";
+      }
+
+      function asciiBar(progress, width = 14) {
+        const p = Math.max(0, Math.min(1, progress || 0));
+        const filled = Math.round(p * width);
+        return "█".repeat(filled) + "░".repeat(width - filled);
+      }
+
+      function statusMeta(t) {
+        if (t.paused) return { label: "PAUSED", cls: "text-zinc-500" };
+        if (!t.ready) return { label: "META", cls: "text-term-cyan" };
+        if (t.done) return { label: "SEED", cls: "text-term-green" };
+        return { label: "DL", cls: "text-term-amber" };
+      }
+
+      const VIDEO_MIME_BY_EXT = {
+        mp4: "video/mp4",
+        m4v: "video/mp4",
+        webm: "video/webm",
+        ogv: "video/ogg",
+        mov: "video/quicktime",
+      };
+
+      function videoMimeFor(path) {
+        const ext = (path.split(".").pop() || "").toLowerCase();
+        return VIDEO_MIME_BY_EXT[ext] || null;
+      }
+
+      function fmtClock(s) {
+        if (!Number.isFinite(s) || s < 0) return "00:00";
+        const m = Math.floor(s / 60).toString().padStart(2, "0");
+        const r = Math.floor(s % 60).toString().padStart(2, "0");
+        return `${m}:${r}`;
+      }
+
+      // browsers can't demux .mkv (and similar) natively — this box lazily
+      // fires a server-side ffmpeg transcode (started on click, not on open,
+      // since it's real CPU cost) and re-requests a new ?t=<seconds> stream
+      // on every seek instead of relying on native Range-based scrubbing
+      function buildTranscodePlayerBox(infoHash, f) {
+        const box = document.createElement("div");
+        box.className = "flex flex-col gap-2";
+        box.innerHTML = `
+          <div class="text-term-dim text-xs">${f.path} <span class="text-term-amber">[.${f.path.split(".").pop()} — preview via transcode]</span></div>
+          <button data-role="start" class="w-fit px-3 py-1.5 border border-term-amber/60 text-term-amber hover:bg-term-amber hover:text-black transition-colors text-xs">[ TRANSCODE PREVIEW ]</button>
+          <div data-role="player" class="hidden flex-col gap-2 flex">
+            <video data-role="video" preload="none" class="w-full max-h-[480px] border border-term-border bg-black"></video>
+            <div class="flex items-center gap-2 text-xs">
+              <button data-role="playpause" class="px-2 py-1 border border-term-border hover:bg-term-green hover:text-black transition-colors">[PLAY]</button>
+              <input data-role="seek" type="range" min="0" max="100" value="0" step="0.5" class="flex-1 accent-term-green">
+              <span data-role="time" class="text-term-dim whitespace-nowrap">00:00 / 00:00</span>
+            </div>
+            <div data-role="status" class="text-term-dim text-[11px]"></div>
+          </div>
+        `;
+
+        const btnStart = box.querySelector('[data-role="start"]');
+        const playerWrap = box.querySelector('[data-role="player"]');
+        const video = box.querySelector('[data-role="video"]');
+        const btnPlayPause = box.querySelector('[data-role="playpause"]');
+        const seekInput = box.querySelector('[data-role="seek"]');
+        const timeLabel = box.querySelector('[data-role="time"]');
+        const status = box.querySelector('[data-role="status"]');
+
+        let duration = 0;
+        let scrubbing = false;
+
+        function loadAt(t) {
+          video.dataset.baseTime = t;
+          video.src = `/api/torrents/${infoHash}/files/${f.index}/transcode?t=${t}`;
+          video.play().catch(() => {});
+        }
+
+        btnStart.addEventListener("click", async () => {
+          btnStart.disabled = true;
+          btnStart.textContent = "[ carregando... ]";
+          try {
+            const data = await apiJSON(
+              `/api/torrents/${infoHash}/files/${f.index}/probe`,
+            );
+            duration = data.duration || 0;
+            seekInput.max = duration || 100;
+            timeLabel.textContent = `00:00 / ${fmtClock(duration)}`;
+            btnStart.classList.add("hidden");
+            playerWrap.classList.remove("hidden");
+            loadAt(0);
+          } catch (e) {
+            status.textContent = "erro ao iniciar preview: " + (e?.message || e);
+            btnStart.disabled = false;
+            btnStart.textContent = "[ TRANSCODE PREVIEW ]";
+          }
+        });
+
+        btnPlayPause.addEventListener("click", () => {
+          if (video.paused) video.play();
+          else video.pause();
+        });
+        video.addEventListener("play", () => (btnPlayPause.textContent = "[PAUSE]"));
+        video.addEventListener("pause", () => (btnPlayPause.textContent = "[PLAY]"));
+        video.addEventListener("error", () => {
+          status.textContent = "erro no transcode (veja os logs do torrent)";
+        });
+
+        video.addEventListener("timeupdate", () => {
+          if (scrubbing) return;
+          const base = Number(video.dataset.baseTime || 0);
+          const cur = base + video.currentTime;
+          seekInput.value = cur;
+          timeLabel.textContent = `${fmtClock(cur)} / ${fmtClock(duration)}`;
+        });
+
+        seekInput.addEventListener("mousedown", () => (scrubbing = true));
+        seekInput.addEventListener("touchstart", () => (scrubbing = true));
+        seekInput.addEventListener("change", () => {
+          scrubbing = false;
+          loadAt(Number(seekInput.value));
+        });
+
+        return box;
+      }
+
+      async function apiJSON(url, opts) {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        if (!res.ok) {
+          let msg = text || res.statusText;
+          try {
+            msg = JSON.parse(text).error || msg;
+          } catch {}
+          throw new Error(msg);
+        }
+        return text ? JSON.parse(text) : null;
+      }
+
+      // --- App state ---
+      let selectedHash = null;
+      let lastDetailLogCount = -1;
+      let renderedVideoFor = null;
+
+      function selectTorrent(infoHash) {
+        selectedHash = infoHash;
+        lastDetailLogCount = -1;
+        renderedVideoFor = null;
+        document.getElementById("detailsCard").style.display = "block";
+        refreshDetail();
+      }
+
+      async function refreshList() {
+        let list;
+        try {
+          list = await apiJSON("/api/torrents");
+        } catch (e) {
+          console.error("Erro ao listar torrents:", e);
+          return;
+        }
+
+        const totalDown = list.reduce((s, t) => s + (t.downloadSpeed || 0), 0);
+        const totalUp = list.reduce((s, t) => s + (t.uploadSpeed || 0), 0);
+        document.getElementById("globalStats").innerHTML = `
+          <div><span class="text-term-dim">total:</span> ${list.length}</div>
+          <div><span class="text-term-dim">↓</span> ${fmtSpeed(totalDown)}</div>
+          <div><span class="text-term-dim">↑</span> ${fmtSpeed(totalUp)}</div>
+        `;
+
+        const tbody = document.getElementById("torrentRows");
+        tbody.innerHTML = "";
+        if (list.length === 0) {
+          tbody.innerHTML = `<tr><td class="text-term-dim py-3" colspan="8">nenhum torrent adicionado.</td></tr>`;
+          if (selectedHash) {
+            selectedHash = null;
+            document.getElementById("detailsCard").style.display = "none";
+          }
+          return;
+        }
+
+        for (const t of list) {
+          const sm = statusMeta(t);
+          const tr = document.createElement("tr");
+          tr.className =
+            "border-b border-term-border/60 cursor-pointer hover:bg-term-green/5" +
+            (t.infoHash === selectedHash ? " bg-term-green/10" : "");
+          tr.innerHTML = `
+            <td class="py-2 pr-3 max-w-[220px] truncate" title="${t.name || ""}">${t.name || "(sem nome ainda)"}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${fmtBytes(t.length)}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">
+              <span class="text-term-green">${asciiBar(t.progress, 10)}</span>
+              <span class="text-term-dim ml-1">${fmtPct(t.progress)}</span>
+            </td>
+            <td class="py-2 pr-3 whitespace-nowrap ${sm.cls} font-bold">[${sm.label}]</td>
+            <td class="py-2 pr-3">${t.numPeers ?? 0}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${fmtSpeed(t.downloadSpeed)}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${fmtSpeed(t.uploadSpeed)}</td>
+            <td class="py-2 pr-3">
+              <div class="flex gap-1.5 flex-wrap">
+                <button class="px-1.5 py-0.5 border border-term-border text-term-dim hover:text-black hover:bg-term-green hover:border-term-green transition-colors" data-action="toggle-pause" data-hash="${t.infoHash}">${t.paused ? "[RESUME]" : "[PAUSE]"}</button>
+                <button class="px-1.5 py-0.5 border border-term-border text-term-dim hover:text-black hover:bg-term-amber hover:border-term-amber transition-colors" data-action="remove-keep" data-hash="${t.infoHash}">[RM]</button>
+                <button class="px-1.5 py-0.5 border border-term-red/40 text-term-red/80 hover:text-black hover:bg-term-red hover:border-term-red transition-colors" data-action="remove-delete" data-hash="${t.infoHash}">[RM -rf]</button>
+              </div>
+            </td>
+          `;
+          tr.addEventListener("click", (ev) => {
+            if (ev.target.closest("button")) return;
+            selectTorrent(t.infoHash);
+          });
+          tbody.appendChild(tr);
+        }
+
+        tbody.querySelectorAll("button[data-action]").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const hash = btn.dataset.hash;
+            const action = btn.dataset.action;
+            if (action === "toggle-pause")
+              togglePause(hash, btn.textContent.trim() === "[RESUME]");
+            else if (action === "remove-keep") removeTorrent(hash, false);
+            else if (action === "remove-delete") removeTorrent(hash, true);
+          });
+        });
+      }
+
+      async function refreshDetail() {
+        if (!selectedHash) return;
+        let t;
+        try {
+          t = await apiJSON("/api/torrents/" + selectedHash);
+        } catch (e) {
+          return;
+        }
+
+        document.getElementById("dName").textContent = t.name || "—";
+        document.getElementById("dInfoHash").textContent = t.infoHash;
+        const sm = statusMeta(t);
+        const state = document.getElementById("dState");
+        state.textContent = `[${sm.label}]`;
+        state.className = sm.cls + " font-bold";
+        document.getElementById("dProgress").textContent =
+          `${asciiBar(t.progress, 24)} ${fmtPct(t.progress)}`;
+        document.getElementById("dDownloaded").textContent =
+          `${fmtBytes(t.downloaded)} / ${fmtBytes(t.length)}`;
+        document.getElementById("dUploaded").textContent = fmtBytes(
+          t.uploaded,
+        );
+        document.getElementById("dRatio").textContent = fmtRatio(t.ratio);
+        document.getElementById("dEta").textContent = fmtTime(
+          t.timeRemaining,
+        );
+        document.getElementById("dSequential").checked = t.sequential;
+
+        if (t.ready && renderedVideoFor !== t.infoHash) {
+          renderedVideoFor = t.infoHash;
+          const videoFiles = (t.files || [])
+            .map((f) => ({ f, mime: videoMimeFor(f.path) }))
+            .filter((x) => x.mime);
+          const transcodeFiles = (t.files || []).filter((f) => f.needsTranscode);
+          const wrap = document.getElementById("dVideoWrap");
+          const container = document.getElementById("dVideo");
+          container.innerHTML = "";
+          if (videoFiles.length === 0 && transcodeFiles.length === 0) {
+            wrap.style.display = "none";
+          } else {
+            wrap.style.display = "block";
+            for (const { f, mime } of videoFiles) {
+              const box = document.createElement("div");
+              box.innerHTML = `
+                <div class="text-term-dim text-xs mb-1">${f.path}</div>
+                <video controls preload="metadata" class="w-full max-h-[480px] border border-term-border bg-black">
+                  <source src="/api/torrents/${t.infoHash}/files/${f.index}/download" type="${mime}">
+                </video>
+              `;
+              container.appendChild(box);
+            }
+            for (const f of transcodeFiles) {
+              container.appendChild(buildTranscodePlayerBox(t.infoHash, f));
+            }
+          }
+        }
+
+        const dFiles = document.getElementById("dFiles");
+        dFiles.innerHTML = "";
+        if (!t.files || t.files.length === 0) {
+          dFiles.innerHTML = `<tr><td class="text-term-dim py-2" colspan="5">—</td></tr>`;
+        } else {
+          for (const f of t.files) {
+            const tr = document.createElement("tr");
+            tr.className = "border-b border-term-border/40";
+            tr.innerHTML = `
+              <td class="py-1.5"><input type="checkbox" class="accent-term-green" data-idx="${f.index}" ${f.selected ? "checked" : ""}></td>
+              <td class="py-1.5 pr-3">${f.path}</td>
+              <td class="py-1.5 pr-3 whitespace-nowrap">${fmtBytes(f.length)}</td>
+              <td class="py-1.5 pr-3 whitespace-nowrap"><span class="text-term-green">${asciiBar(f.progress, 10)}</span> <span class="text-term-dim">${fmtPct(f.progress)}</span></td>
+              <td class="py-1.5"><a class="text-term-cyan hover:underline" href="/api/torrents/${t.infoHash}/files/${f.index}/download" target="_blank" rel="noopener">[GET]</a></td>
+            `;
+            const cb = tr.querySelector("input");
+            cb.addEventListener("change", () =>
+              setFileSelected(t.infoHash, f.index, cb.checked),
+            );
+            dFiles.appendChild(tr);
+          }
+        }
+
+        if (t.logs.length !== lastDetailLogCount) {
+          lastDetailLogCount = t.logs.length;
+          const pre = document.getElementById("dLog");
+          pre.textContent = t.logs.join("\n");
+          pre.scrollTop = pre.scrollHeight;
+        }
+      }
+
+      async function addMagnet(magnet) {
+        if (!magnet || !magnet.startsWith("magnet:?")) {
+          alert("Cole um magnet link válido (começa com magnet:?)");
+          return;
+        }
+        try {
+          const t = await apiJSON("/api/torrents", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ magnet }),
+          });
+          document.getElementById("magnet").value = "";
+          await refreshList();
+          selectTorrent(t.infoHash);
+        } catch (e) {
+          alert("Erro ao adicionar magnet: " + (e?.message || e));
+        }
+      }
+
+      async function addTorrentFile(file) {
+        if (!file) {
+          alert("Selecione um arquivo .torrent");
+          return;
+        }
+        try {
+          const buf = await file.arrayBuffer();
+          const t = await apiJSON("/api/torrents/file", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-bittorrent" },
+            body: buf,
+          });
+          document.getElementById("torrentFile").value = "";
+          await refreshList();
+          selectTorrent(t.infoHash);
+        } catch (e) {
+          alert("Erro ao adicionar .torrent: " + (e?.message || e));
+        }
+      }
+
+      async function togglePause(infoHash, resume) {
+        try {
+          await apiJSON(
+            `/api/torrents/${infoHash}/${resume ? "resume" : "pause"}`,
+            { method: "POST" },
+          );
+          await refreshList();
+          if (infoHash === selectedHash) await refreshDetail();
+        } catch (e) {
+          alert("Erro: " + (e?.message || e));
+        }
+      }
+
+      async function setFileSelected(infoHash, index, selected) {
+        try {
+          await apiJSON(`/api/torrents/${infoHash}/files/${index}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ selected }),
+          });
+        } catch (e) {
+          alert("Erro ao selecionar arquivo: " + (e?.message || e));
+        }
+      }
+
+      async function setSequential(infoHash, sequential) {
+        try {
+          await apiJSON(`/api/torrents/${infoHash}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sequential }),
+          });
+        } catch (e) {
+          alert("Erro ao mudar estratégia: " + (e?.message || e));
+        }
+      }
+
+      async function removeTorrent(infoHash, deleteFiles) {
+        const msg = deleteFiles
+          ? "rm -rf: remover este torrent e apagar os arquivos baixados?"
+          : "rm: remover este torrent (mantendo os arquivos já baixados)?";
+        if (!confirm(msg)) return;
+        try {
+          await apiJSON(`/api/torrents/${infoHash}?deleteFiles=${deleteFiles}`, {
+            method: "DELETE",
+          });
+          if (infoHash === selectedHash) {
+            selectedHash = null;
+            document.getElementById("detailsCard").style.display = "none";
+          }
+          await refreshList();
+        } catch (e) {
+          alert("Erro ao remover: " + (e?.message || e));
+        }
+      }
+
+      // --- Wire up UI ---
+      document.getElementById("btnAddMagnet").addEventListener("click", () => {
+        addMagnet(document.getElementById("magnet").value.trim());
+      });
+      document.getElementById("magnet").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") addMagnet(ev.target.value.trim());
+      });
+
+      document.getElementById("btnAddFile").addEventListener("click", () => {
+        addTorrentFile(document.getElementById("torrentFile").files?.[0]);
+      });
+
+      document.getElementById("dSequential").addEventListener("change", (ev) => {
+        if (selectedHash) setSequential(selectedHash, ev.target.checked);
+      });
+
+      // --- Polling ---
+      setInterval(refreshList, 1000);
+      setInterval(refreshDetail, 700);
+      refreshList();
+    </script>
+  </body>
+</html>
